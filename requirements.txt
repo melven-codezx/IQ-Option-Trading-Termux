@@ -1,0 +1,10 @@
+# A iqoptionapi NÃO deve ser instalada pelo PyPI: a versão publicada lá é a
+# 0.5 de 2016, que não tem stable_api e quebra no primeiro import.
+# Instale pelo ZIP do repositório oficial:
+#
+#   pip install https://github.com/Lu-Yi-Hsun/iqoptionapi/archive/refs/heads/master.zip
+#
+# Ela traz websocket-client==0.56.0 como dependência fixa.
+
+# desenvolvimento / testes
+pytest>=7.0

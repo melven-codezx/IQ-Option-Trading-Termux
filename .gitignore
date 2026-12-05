@@ -1,0 +1,95 @@
+# ════════════════════════════════════════════════════════════════════
+#  CREDENCIAIS E DADOS DE TESTE — NUNCA PARA O GITHUB
+#  Este repositório é público. Nada daqui pode sair da máquina.
+# ════════════════════════════════════════════════════════════════════
+
+# credenciais
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+credentials*
+credenciais*
+login*
+senha*
+password*
+token*
+*.token
+
+# dados de execução
+logs/
+log/
+*.log
+data/
+dados/
+resultados/
+sessoes/
+*.jsonl
+*.sqlite
+*.sqlite3
+*.db
+
+# estado local do robô (saldo de abertura do dia, cache de sessão)
+.iq_option_termux/
+dia.json
+*.tmp
+cache/
+.estado/
+
+# relatórios gerados contendo e-mail, saldo ou IDs de ordem
+relatorio*.md
+sessao*.md
+extrato*
+historico*
+
+# ════════════════════════════════════════════════════════════════════
+#  PYTHON
+# ════════════════════════════════════════════════════════════════════
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+
+# ambientes virtuais
+.venv/
+venv/
+ENV/
+env/
+.python-version
+
+# testes e ferramentas
+.pytest_cache/
+.coverage
+htmlcov/
+.tox/
+.mypy_cache/
+.ruff_cache/
+coverage.xml
+
+# ════════════════════════════════════════════════════════════════════
+#  EDITORES E SISTEMA
+# ════════════════════════════════════════════════════════════════════
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
