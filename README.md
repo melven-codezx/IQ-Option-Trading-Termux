@@ -63,22 +63,32 @@ fronteira** e mantém a direção original. Detalhes em
 pkg update && pkg upgrade -y
 pkg install python git -y
 
-git clone https://github.com/SEU_USUARIO/IQ-Option-Trading-Termux.git
+git clone https://github.com/melven-codezx/IQ-Option-Trading-Termux.git
 cd IQ-Option-Trading-Termux
 
-# a iqoptionapi do PyPI está quebrada (v0.5, de 2016). Instale pelo ZIP:
-pip install https://github.com/Lu-Yi-Hsun/iqoptionapi/archive/refs/heads/master.zip
+# a iqoptionapi do PyPI está quebrada (v0.5, de 2016). Instale pelo ZIP,
+# sem dependências, para não puxar o pylint que o setup.py declara à toa:
+pip install --no-deps https://github.com/Lu-Yi-Hsun/iqoptionapi/archive/refs/heads/master.zip
+pip install requests "websocket-client==0.56"
 ```
 
 > Não use `pip install iqoptionapi`. A versão do PyPI não tem `stable_api` e o
 > robô não inicia.
 
+Guia completo — wakelock, tmux, otimização de bateria e solução de problemas:
+**[`docs/termux.md`](docs/termux.md)**.
+
 ## ▶️ Uso
 
 ```bash
-python main.py            # conecta à IQ Option
-python main.py --sim      # emulação offline, sem credenciais (só estudo)
+termux-wake-lock         # evita que o Android mate o processo
+python main.py           # conecta à IQ Option
+python main.py --sim     # emulação offline, sem credenciais (só estudo)
 ```
+
+O que o robô pergunta: **e-mail**, **senha**, conta (**1** Demo / **2** Real),
+par (**1** a **10**), **valor da entrada**, **TP**, **SL**, variante
+(**1** MHI1 / **2** MHI2 / **3** MHI3) e `INICIAR`. Ctrl+C encerra.
 
 ---
 
@@ -136,7 +146,7 @@ src/dia.py           saldo de abertura do dia (PnL de hoje)
 src/logger.py        log rotativo com mascaramento de credenciais
 src/simulator.py     emulação offline (estudo, não é validação)
 tests/               70 testes: regra MHI, motor, risco, escada
-docs/                estratégia, notas de teste ao vivo
+docs/                estratégia, guia do Termux, notas de teste ao vivo
 ```
 
 ---
