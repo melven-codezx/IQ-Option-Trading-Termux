@@ -110,7 +110,10 @@ def kv(label: str, value: str, value_color: str = CREAM, indent: int = 4) -> Non
 
 def item(idx: int, text: str, hint: str = "", color: str = CREAM) -> None:
     num = c(f"{idx:>2}", GOLD + BOLD)
-    print(f"    {num}  {c('·', SMOKE)}  {c(text, color)}" + (f"  {c(hint, SMOKE)}" if hint else ""))
+    # se o texto já traz cores próprias, não envelopar de novo (o reset
+    # interno do ANSI apagaria a cor do resto da linha)
+    corpo = text if "\033[" in text else c(text, color)
+    print(f"    {num}  {c('·', SMOKE)}  {corpo}" + (f"  {c(hint, SMOKE)}" if hint else ""))
 
 
 def success(msg: str) -> None:

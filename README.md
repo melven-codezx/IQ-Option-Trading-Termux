@@ -19,8 +19,8 @@ cores quentes no terminal.
 | 1 | Pede **e-mail** e **senha** (nunca gravados em disco) |
 | 2 | Pergunta a conta: **1 · Demo** ou **2 · Real** (com barreira de confirmação) |
 | 3 | Mostra **nome do robô**, **saldo** e **PnL de hoje** |
-| 4 | **Cataloga** os pares abertos e lista os **10 melhores por payout** |
-| 5 | Pergunta **Meta de lucro (TP)**, **Meta de perda (SL)** e a **variante MHI** |
+| 4 | **Cataloga** os pares e lista os **10 melhores**, com o **MHI que está funcionando** em cada um |
+| 5 | Pergunta **Meta de lucro (TP)** e **Meta de perda (SL)**; sugere a variante e você confirma |
 | 6 | Opera **automaticamente**, mostrando o **relógio da corretora** em tempo real |
 | 7 | **Reconecta sozinho** quando a internet cai |
 
@@ -92,6 +92,37 @@ par (**1** a **10**), **valor da entrada**, **TP**, **SL**, variante
 
 ---
 
+## 🔎 Catalogação — qual MHI está funcionando
+
+O catálogo não lista pares por payout. Para cada par, ele roda o padrão sobre
+o histórico recente e conta quantos ciclos cada variante venceu:
+
+```
+ 1  ·  XAGUSD-OTC   MHI3   PAYOUT 87%   11/12 ciclos · direto 58%  · dentro do acaso
+ 2  ·  IOTAUSD-OTC  MHI2   PAYOUT 86%   12/12 ciclos · direto 67%  · dentro do acaso
+```
+
+### ⚠️ Aviso que os catalogadores comerciais não dão
+
+Rodei a catalogação sobre **400 pares de mercado aleatório** — sem vantagem
+nenhuma. O resultado:
+
+| Métrica | Sorte pura produz |
+|---|---|
+| Ciclos vencedores (3 gales) | média **97%** · mediana **100%** |
+| Vitórias diretas | média **58%** |
+| Pares exibindo "100% dos ciclos" | **71%** |
+
+Numa janela de 12 quadrantes, **100% de acerto é o resultado mais comum mesmo
+em mercado aleatório**: com 3 gales o teto satura em ~94%, e escolher a melhor
+de 3 variantes correlacionadas é overfitting.
+
+O robô marca cada par como `dentro do acaso` justamente para você não operar
+em cima de ruído. Detalhes, e o que fazer para ter um sinal mais confiável, em
+[`docs/catalogacao.md`](docs/catalogacao.md).
+
+---
+
 ## 🧮 A conta que importa
 
 Com base 1,00 e payout de 87%, a escada de recuperação é:
@@ -141,12 +172,13 @@ src/mhi.py           regra MHI: quadrantes, sinal, escada de gales
 src/engine.py        laço autônomo, relógio da corretora, resiliência
 src/broker.py        IQ Option: login, reconexão, velas, ordens, resultado
 src/catalog.py       catálogo de pares e filtro de mercado aberto
+src/catalogacao.py   backtest do padrão por par: qual MHI está funcionando
 src/risk.py          TP, SL, limite de ciclos, drawdown
 src/dia.py           saldo de abertura do dia (PnL de hoje)
 src/logger.py        log rotativo com mascaramento de credenciais
 src/simulator.py     emulação offline (estudo, não é validação)
 tests/               70 testes: regra MHI, motor, risco, escada
-docs/                estratégia, guia do Termux, notas de teste ao vivo
+docs/                estratégia, catalogação, guia do Termux, teste ao vivo
 ```
 
 ---
@@ -158,7 +190,9 @@ python -m pytest tests/ -q
 ```
 
 Cobrem a regra MHI (minoria, doji, entrada por variante, gales atravessando o
-quadrante), a escada de recuperação com stakes inteiros e as travas de risco.
+quadrante), a escada de recuperação com stakes inteiros, a catalogação
+(simulação de ciclo, empates, ausência de vazamento de futuro), as travas de
+risco e a reconexão do broker.
 
 ---
 

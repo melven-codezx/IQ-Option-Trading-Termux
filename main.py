@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from src import dia, ui
 from src.catalog import Catalog
+from src.catalogacao import Catalogacao, JANELA_PADRAO, catalogar_varios
 from src.engine import Config, Engine, aviso_matematico, resumo_final
 from src.logger import get_logger
 from src.mhi import GALES_FIXO, ENTRADA_POR_VARIANTE, exposicao_da_escada, stake_inteiro
@@ -64,46 +65,81 @@ def aviso_estrategia() -> None:
 # ─────────────────────────────────────────────────────────────────────
 #  Catálogo
 # ─────────────────────────────────────────────────────────────────────
-def escolher_par(broker) -> tuple[str, float]:
+def escolher_par(broker) -> tuple[str, float, Catalogacao]:
+    """Cataloga os pares: para cada um, qual MHI está funcionando agora."""
     ui.section("catalogação automática")
     ui.info("lendo o catálogo da corretora...")
 
     cat = Catalog()
     total = cat.sync(broker)
     abertos = cat.abertos_agora(broker.server_time())
-    top = abertos[:10]
 
-    if not top:
+    if not abertos:
         ui.error("nenhum par aberto neste momento")
         raise SystemExit(1)
+
+    # catalogação é uma operação mais lenta: mostra o andamento
+    ui.blank()
+    ui.info(f"catalogando {JANELA_PADRAO} quadrantes (~1h) em cada par...")
+
+    def progresso(i: int, n: int, nome: str) -> None:
+        ui.status("  " + ui.c("│", ui.SMOKE) + " "
+                  + ui.c(f"[{i}/{n}]", ui.COPPER) + " "
+                  + ui.c(nome, ui.CREAM))
+
+    # uma folga de candidatos porque algum pode falhar ou não ter histórico
+    resultados = catalogar_varios(broker, abertos[:14], JANELA_PADRAO, progresso)
+    ui.newline_status()
+
+    if not resultados:
+        ui.error("não foi possível catalogar nenhum par agora")
+        raise SystemExit(1)
+
+    top = resultados[:10]
 
     ui.blank()
     ui.kv("pares no catálogo", str(total), ui.SAND)
     ui.kv("abertos agora", str(len(abertos)), ui.SAND)
+    ui.kv("janela analisada", f"{JANELA_PADRAO} quadrantes (~1 hora)", ui.SAND)
     ui.blank()
 
-    for i, a in enumerate(top, 1):
-        cor = ui.OLIVE if a.payout >= 0.90 else (ui.CREAM if a.payout >= 0.85 else ui.SAND)
-        marca = "REAL" if a.eh_real else "OTC"
-        ui.item(i, f"{a.nome:<18}", f"payout {a.payout * 100:.1f}%   {marca}", cor)
+    for i, c in enumerate(top, 1):
+        m = c.melhor
+        cor = ui.OLIVE if c.significativa else ui.SAND
+        texto = (ui.c(f"{c.ativo:<16}", cor)
+                 + ui.c(m.variante, ui.GOLD + ui.BOLD)
+                 + ui.c(f"   PAYOUT {c.payout * 100:.0f}%", cor))
+        dica = f"{m.vitorias}/{m.ciclos} ciclos · direto {m.pct_direto}"
+        if not c.significativa:
+            dica += "  · dentro do acaso"
+        ui.item(i, texto, dica)
 
     ui.blank()
+    aprovados = [c for c in top if c.significativa]
+    if not aprovados:
+        ui.warn("nenhum par bate o acaso nesta janela")
+        ui.info("com 12 quadrantes, a sorte sozinha já rende ~97% dos ciclos e ~58% direto")
+        ui.info("a lista está aqui porque você pediu — mas ela não separa par bom de par ruim")
+    else:
+        ui.success(f"{len(aprovados)} par(es) acima do acaso: "
+                   + ", ".join(f"{c.ativo} ({c.melhor.pct_direto} direto)" for c in aprovados))
+    ui.blank()
+
     while True:
         n = ui.ask_int("escolha o par", minimum=1, maximum=len(top))
         escolhido = top[n - 1]
 
-        # confirma que o ativo escolhido realmente entrega velas
         try:
-            velas = broker.candles(escolhido.nome, 60, 3)
+            velas = broker.candles(escolhido.ativo, 60, 3)
         except Exception as exc:
-            ui.error(f"{escolhido.nome} não respondeu ({exc}) — escolha outro")
+            ui.error(f"{escolhido.ativo} não respondeu ({exc}) — escolha outro")
             continue
         if not velas:
-            ui.error(f"{escolhido.nome} não devolveu velas — escolha outro")
+            ui.error(f"{escolhido.ativo} não devolveu velas — escolha outro")
             continue
 
-        ui.success(f"selecionado · {escolhido.nome}  ({escolhido.payout * 100:.1f}%)")
-        return escolhido.nome, escolhido.payout
+        ui.success(f"selecionado · {escolhido.ativo}  ({escolhido.payout * 100:.0f}%)")
+        return escolhido.ativo, escolhido.payout, escolhido
 
 
 # ─────────────────────────────────────────────────────────────────────
@@ -145,7 +181,8 @@ def barreira_conta_real() -> bool:
 # ─────────────────────────────────────────────────────────────────────
 #  Configuração da sessão
 # ─────────────────────────────────────────────────────────────────────
-def configurar(payout: float, saldo: float) -> tuple[Params, str]:
+def configurar(payout: float, saldo: float,
+               catalogacao: Catalogacao) -> tuple[Params, str]:
     ui.section("configuração da sessão")
 
     stake_padrao = max(1.0, round(saldo * 0.01, 2))
@@ -160,11 +197,38 @@ def configurar(payout: float, saldo: float) -> tuple[Params, str]:
     ui.kv("gales (GALES)", f"{GALES_FIXO}  ·  fixo por definição da estratégia", ui.GOLD)
     ui.blank()
 
-    n = ui.ask_int("variante · 1=MHI1  2=MHI2  3=MHI3", minimum=1, maximum=3)
-    variant = {1: "MHI1", 2: "MHI2", 3: "MHI3"}[n]
-    entrada = ENTRADA_POR_VARIANTE[variant] + 1
+    # ── variante: a catalogação sugere, o operador confirma ──
+    ui.section("variante sugerida pela catalogação")
+    for nome, d in catalogacao.desempenhos.items():
+        escolhida = nome == catalogacao.variante
+        marca = ui.c("→", ui.GOLD + ui.BOLD) if escolhida else " "
+        cor_nome = ui.GOLD + ui.BOLD if escolhida else ui.SMOKE
+
+        if not d.ciclos:
+            print(f"    {marca}  {ui.c(f'{nome:<6}', cor_nome)}"
+                  f"{ui.c('sem sinal na janela', ui.SMOKE)}")
+            continue
+
+        print(f"    {marca}  {ui.c(f'{nome:<6}', cor_nome)}"
+              f"{ui.c(f'{d.pct:>5}', ui.CREAM)}"
+              f"{ui.c(f'   {d.vitorias}/{d.ciclos} ciclos', ui.SMOKE)}"
+              f"{ui.c(f'   {d.diretas} diretas, {d.gale1 + d.gale2 + d.gale3} em gale', ui.SMOKE)}")
     ui.blank()
-    ui.success(f"{variant} · entrada na vela {entrada} do quadrante")
+
+    variant = catalogacao.variante
+    entrada = ENTRADA_POR_VARIANTE[variant] + 1
+    ui.success(f"sugestão · {variant} · entrada na vela {entrada} do quadrante")
+
+    if not catalogacao.confiavel:
+        ui.warn("amostra pequena: a catalogação pode estar refletindo sorte, não padrão")
+        ui.blank()
+
+    if not ui.confirm(f"operar {catalogacao.ativo} com {variant}?", "SIM"):
+        n = ui.ask_int("variante · 1=MHI1  2=MHI2  3=MHI3", minimum=1, maximum=3)
+        variant = {1: "MHI1", 2: "MHI2", 3: "MHI3"}[n]
+        entrada = ENTRADA_POR_VARIANTE[variant] + 1
+        ui.blank()
+        ui.success(f"{variant} · entrada na vela {entrada} do quadrante")
 
     # exposição total da escada
     total = exposicao_da_escada(stake, GALES_FIXO, payout)
@@ -226,8 +290,8 @@ def modo_operacao() -> None:
     saldo_inicial = snap.balance
 
     try:
-        ativo, payout = escolher_par(broker)
-        params, variant = configurar(payout, broker.balance())
+        ativo, payout, catalogacao = escolher_par(broker)
+        params, variant = configurar(payout, broker.balance(), catalogacao)
         explicar_mhi(variant)
         aviso_estrategia()
 
