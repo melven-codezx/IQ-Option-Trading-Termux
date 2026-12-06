@@ -91,6 +91,52 @@ par (**1** a **10**), **valor da entrada**, **TP**, **SL**, variante
 
 ---
 
+## 🃏 O cartão por entrada
+
+Cada entrada ganha um retângulo próprio, com o título **acima** da caixa. O
+gale não repete o cartão do ciclo: ganha o seu, com título `GALE n · CICLO m`.
+
+```
+  ◆ CICLO 2
+  ┌──────────────────────────────────────────────────────────┐
+  │                                                          │
+  │  ◷  ENTRADA 20:55:00   EXPIRA 20:56:00          VELA 1/5 │
+  │  ◈  PAR        EURUSD-OTC     PAYOUT 87%                 │
+  │  ▸  DIREÇÃO    CALL ▲                                    │
+  │  ✦  ANÁLISE    minoria VERDE  (1v × 2r)                  │
+  │                quadrante 20:50–20:54  ·  MHI 1           │
+  ├──────────────────────────────────────────────────────────┤
+  │  ●  STAKE      1,00           GALE   —                   │
+  │  ●  PnL ACTUAL +0,87          SALDO  91,66               │
+  ├──────────────────────────────────────────────────────────┤
+  │  ✕  RESULTADO  LOSS   -1,00                              │
+  │     próxima: GALE 1 · stake 3,00                         │
+  └──────────────────────────────────────────────────────────┘
+```
+
+**Como o resultado entra sem reimprimir o cartão.** No instante da entrada o
+resultado ainda não existe, então a caixa nasce **aberta** — sem a borda de
+baixo. A última linha do retângulo conta os segundos que faltam para expirar e
+é reescrita no mesmo lugar. Quando a corretora fecha a ordem, essa linha é
+trocada pela divisória e o resultado é escrito dentro da caixa. O cartão inteiro
+ocupa 13 linhas, a mesma coisa que ocupava antes sem o resultado.
+
+| Campo | De onde vem |
+|---|---|
+| `ENTRADA` / `EXPIRA` | relógio do **servidor** · entrada + tempo de expiração |
+| `VELA n/5` | posição da vela dentro do quadrante |
+| `PAR` / `PAYOUT` | catalogação do par escolhido |
+| `DIREÇÃO` | cor em minoria nas 3 últimas velas (CALL verde / PUT laranja) |
+| `ANÁLISE` | contagem de velas verdes × vermelhas e o quadrante analisado |
+| `RECUPERAR` | no gale: quanto foi perdido e o multiplicador ×2,2 |
+| `STAKE` | escada `1 → 3 → 5` (base × 2,2ⁿ, arredondado para cima) |
+| `PnL ACTUAL` / `SALDO` | resultado do dia e saldo, já com as entradas do ciclo |
+
+Se o terminal tiver menos de 62 colunas a caixa quebra de linha — o robô avisa
+na inicialização. Em celular na vertical, reduza a fonte do Termux.
+
+---
+
 ## 🔎 Catalogação — qual MHI está funcionando
 
 O catálogo não lista pares por payout. Para cada par, ele roda o padrão sobre

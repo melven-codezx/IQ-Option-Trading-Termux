@@ -33,6 +33,7 @@ from typing import Protocol
 from src import ui
 from src.mhi import (
     GALES_FIXO,
+    MULTIPLICADOR_GALE,
     analisar,
     entrada_da_variante,
     inicio_do_quadrante,
@@ -156,6 +157,18 @@ class Engine:
               f"{self.risk.p.tp:.2f} / {self.risk.p.sl:.2f}"
               if self.risk.p.tp or self.risk.p.sl else "sem meta")
         ui.blank()
+
+        # o cartão por entrada desenha uma caixa de 58 colunas (+2 de recuo).
+        # Em terminal estreito ela quebra e o desenho vira ruído.
+        try:
+            import shutil
+            colunas = shutil.get_terminal_size((78, 24)).columns
+        except Exception:
+            colunas = 78
+        if colunas < ui.CARTAO_W + 2:
+            ui.warn(f"terminal com {colunas} colunas — o cartão precisa de {ui.CARTAO_W + 2}")
+            ui.info("aumente a janela ou reduza a fonte, senão a caixa quebra de linha")
+
         ui.info("pressione Ctrl+C para encerrar a qualquer momento")
         ui.blank()
 
@@ -248,7 +261,16 @@ class Engine:
         ui.info(f"{sinal.rotulo}  ·  {sinal.motivo}")
         self.log.info("sinal %s %s v=%d r=%d", sinal.direcao, sinal.variante,
                       sinal.verdes, sinal.vermelhas)
-        self._rodar_gales(sinal.direcao)
+        ui.blank()
+        self._rodar_gales(sinal, agora)
+
+    def _texto_quadrante(self, agora: float) -> str:
+        """'quadrante 20:50–20:54 · MHI 1' — o quadrante que gerou o sinal."""
+        ini = inicio_do_quadrante(agora) - 300
+        a = datetime.fromtimestamp(ini, tz=timezone.utc)
+        b = datetime.fromtimestamp(ini + 240, tz=timezone.utc)
+        v = self.cfg.variant.upper()
+        return f"quadrante {a:%H:%M}–{b:%H:%M}  ·  {v[:3]} {v[3:]}"
 
     @staticmethod
     def _ultimas_do_quadrante_anterior(fechadas: list[dict], agora: float) -> list[dict]:
@@ -271,25 +293,44 @@ class Engine:
     # ─────────────────────────────────────────────────────────────
     #  Gales
     # ─────────────────────────────────────────────────────────────
-    def _rodar_gales(self, direcao: str) -> None:
+    def _rodar_gales(self, sinal, agora: float) -> None:
+        """Executa entrada + gales desenhando um cartão por entrada.
+
+        O cartão é impresso assim que a ordem é aceita, ainda SEM o resultado:
+        a caixa fica aberta e a última linha conta os segundos até expirar.
+        Quando a corretora fecha a ordem, essa linha é trocada pela divisória
+        e o resultado entra dentro do retângulo. Nada é reimpresso.
+        """
         base = self.cfg.stake
         entradas: list[tuple[float, float]] = []
         total_ciclo = 0.0
+        ciclo_n = self.risk.e.ciclos + 1
+        quadrante = self._texto_quadrante(agora)
+        verde = sinal.direcao.lower() == "call"
+        variante = f"{sinal.variante[:3]} {sinal.variante[3:]}"
 
         for gale in range(GALES_FIXO + 1):
             valor = float(stake_inteiro(base, gale))
 
-            if valor > self.risk.e.saldo:
+            if valor > self.risk.e.saldo + total_ciclo:
                 ui.warn(f"saldo insuficiente para o {'gale ' + str(gale) if gale else 'entrada'} "
-                        f"({valor:.0f} > {self.risk.e.saldo:.2f}) — ciclo encerrado")
+                        f"({valor:.0f} > {self.risk.e.saldo + total_ciclo:.2f}) — ciclo encerrado")
                 break
 
             if gale > 0:
                 self._aguardar_abertura_da_vela()
 
-            rotulo = "entrada" if gale == 0 else f"gale {gale}"
+            # horário de entrada e de expiração pelo relógio do SERVIDOR
+            instante = self._relogio()
+            inicio_vela = instante - (instante % 60)
+            expira_ts = inicio_vela + self.cfg.expiry_min * 60
+            hora_entrada = datetime.fromtimestamp(inicio_vela, tz=timezone.utc).strftime("%H:%M:%S")
+            hora_expira = datetime.fromtimestamp(expira_ts, tz=timezone.utc).strftime("%H:%M:%S")
+            vela_txt = f"{posicao_no_quadrante(inicio_vela) + 1}/5"
+
             try:
-                ok, order_id = self.m.buy(valor, self.cfg.asset, direcao, self.cfg.expiry_min)
+                ok, order_id = self.m.buy(valor, self.cfg.asset, sinal.direcao,
+                                          self.cfg.expiry_min)
             except Exception as exc:
                 self.log.error("ordem falhou: %s", exc)
                 ui.error(f"ordem recusada: {exc}")
@@ -304,38 +345,101 @@ class Engine:
                 ui.error(f"ordem recusada pela corretora: {mensagem}")
                 break
 
-            ui.newline_status()
-            ui.info(f"{rotulo} · {direcao.upper()} · {valor:.0f} · id {order_id}")
-            self.log.info("ordem %s stake=%.0f id=%s", direcao.upper(), valor, order_id)
+            self.log.info("ordem %s stake=%.0f id=%s", sinal.direcao.upper(), valor, order_id)
 
-            # relógio animado enquanto espera o resultado, sem tocar na rede
+            # ── cartão da entrada ────────────────────────────────────
+            perdido = sum(v for v, pl in entradas if pl < 0)
+            if gale == 0:
+                cartao = ui.EntradaCartao(
+                    titulo=f"CICLO {ciclo_n}", cor_titulo=ui.GOLD,
+                    entrada=hora_entrada, expira=hora_expira, vela=vela_txt,
+                    ativo=self.cfg.asset, payout=self.cfg.payout,
+                    direcao=sinal.direcao,
+                    analise_rotulo="ANÁLISE",
+                    analise=f"minoria {'VERDE' if verde else 'VERMELHA'}  "
+                            f"({sinal.verdes}v × {sinal.vermelhas}r)",
+                    nota=quadrante,
+                    stake=valor, gale="—",
+                    pnl=self.risk.e.pnl + total_ciclo,
+                    saldo=self.risk.e.saldo + total_ciclo,
+                )
+            else:
+                cor_g = ui.EMBER if gale == 1 else ui.RUST
+                cartao = ui.EntradaCartao(
+                    titulo=f"GALE {gale}   ·   CICLO {ciclo_n}", cor_titulo=cor_g,
+                    entrada=hora_entrada, expira=hora_expira, vela=vela_txt,
+                    ativo=self.cfg.asset, payout=self.cfg.payout,
+                    direcao=sinal.direcao,
+                    analise_rotulo="RECUPERAR",
+                    analise=f"perdido {ui.moeda(perdido)}  ·  ×{MULTIPLICADOR_GALE}".replace(".", ","),
+                    nota="mesma direção · sem nova análise" if gale < GALES_FIXO
+                         else "se perder, o ciclo fecha no prejuízo",
+                    stake=valor, gale=f"{gale} de {GALES_FIXO}",
+                    pnl=self.risk.e.pnl + total_ciclo,
+                    saldo=self.risk.e.saldo + total_ciclo,
+                    cor_stake=cor_g, cor_gale=ui.SAND,
+                )
+
+            ui.newline_status()
+            for linha in ui.cartao_aberto(cartao):
+                print(linha)
+
+            # ── espera do resultado, contando dentro do cartão ───────
             t0_servidor = self._relogio()
             t0_local = time.time()
 
             def _tick() -> None:
-                self._mostrar_relogio(t0_servidor + (time.time() - t0_local))
+                agora_est = t0_servidor + (time.time() - t0_local)
+                ui.espera_atualizar(ui.cartao_espera(expira_ts - agora_est))
+
+            espera_inicial = ui.cartao_espera(expira_ts - t0_servidor)
+            ui.espera_escrever(espera_inicial)
 
             try:
                 resultado, pl = self.m.result(order_id, on_tick=_tick)
             except Exception as exc:
                 self.log.error("resultado desconhecido id=%s: %s", order_id, exc)
+                ui.espera_fechar(ui._borda("└", "┘"))
                 ui.error(f"resultado não obtido ({exc}) — encerrando o ciclo")
                 raise
 
-            ui.newline_status()
             entradas.append((valor, pl))
             total_ciclo += pl
 
+            # ── fecha o cartão com o resultado dentro ────────────────
             if resultado == "win":
-                ui.success(f"WIN   {pl:+.2f}   (ciclo {total_ciclo:+.2f})")
+                extra, cor_extra = f"ciclo {ciclo_n} fechado · {ui.moeda_sinal(total_ciclo)}", ui.OLIVE
+                fecho = ui.cartao_fechar("win", pl, extra, cor_extra)
+            elif resultado == "equal":
+                fecho = ui.cartao_fechar("equal", pl, "stake devolvido · ciclo encerrado", ui.SAND)
+            elif gale < GALES_FIXO:
+                proximo = float(stake_inteiro(base, gale + 1))
+                fecho = ui.cartao_fechar("loss", pl,
+                                         f"próxima: GALE {gale + 1} · stake {ui.moeda(proximo)}",
+                                         ui.EMBER)
+            else:
+                fecho = ui.cartao_fechar("loss", pl,
+                                         f"ciclo {ciclo_n} fechado · {ui.moeda_sinal(total_ciclo)}",
+                                         ui.RUST)
+
+            if ui.is_tty():
+                ui.espera_fechar(fecho[0])
+                for linha in fecho[1:]:
+                    print(linha)
+            else:
+                # sem terminal (log, pipe): a linha de espera não existe,
+                # então imprime o fecho inteiro
+                for linha in fecho:
+                    print(linha)
+            ui.blank()
+
+            if resultado == "win":
                 break
             if resultado == "equal":
-                ui.warn("EMPATE — stake devolvido")
                 break
-
-            ui.error(f"LOSS  {pl:+.2f}")
             if gale < GALES_FIXO:
-                ui.warn(f"abrindo gale {gale + 1} na próxima vela...")
+                self.log.info("loss no %s, abrindo gale %d",
+                              "entrada" if gale == 0 else f"gale {gale}", gale + 1)
 
         if entradas:
             self.risk.registrar_ciclo(entradas, total_ciclo)
@@ -386,7 +490,6 @@ class Engine:
             StopReason.LIMITE_CICLOS: ("⏹", "limite de ciclos atingido", ui.SAND),
         }
         icone, texto, cor = rotulos.get(motivo, ("⏹", motivo.value, ui.SAND))
-        print()
         print("  " + ui.c(f"{icone}  {texto}", cor + ui.BOLD))
 
 

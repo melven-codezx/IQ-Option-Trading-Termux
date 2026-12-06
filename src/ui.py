@@ -23,6 +23,7 @@ EMBER     = "\033[38;5;202m"   # brasa — alerta
 RUST      = "\033[38;5;131m"   # ferrugem — erro
 OLIVE     = "\033[38;5;107m"   # verde-oliva — positivo
 SMOKE     = "\033[38;5;240m"   # fumaça — discreto
+_WIDE = set("⏸⏱⚜🎯🛑💸⏹")         # caracteres de largura dupla
 BOLD      = "\033[1m"
 DIM       = "\033[2m"
 RESET     = "\033[0m"
@@ -74,15 +75,28 @@ def rule(char: str = BOX_H, color: str = SMOKE) -> str:
     return c(char * (width() - 2), color)
 
 
-def center(text: str, color: str = CREAM) -> str:
+def center(text: str, color: str = CREAM, total: int | None = None) -> str:
+    """Centraliza e completa a linha até a largura toda."""
+    if total is None:
+        total = width() - 2
     clean = _visible_len(text)
-    pad = max(0, (width() - 2 - clean) // 2)
-    return " " * pad + c(text, color)
+    esq = max(0, (total - clean) // 2)
+    dir_ = max(0, total - clean - esq)
+    return " " * esq + c(text, color) + " " * dir_
 
 
 def _visible_len(s: str) -> int:
+    """Largura em colunas do terminal, já sem os códigos ANSI."""
     import re
-    return len(re.sub(r"\033\[[0-9;]*m", "", s))
+    limpo = re.sub(r"\033\[[0-9;]*m", "", s)
+    return sum(2 if ch in _WIDE else 1 for ch in limpo)
+
+
+def _painel(segs: list[tuple[str, str]], w: int) -> str:
+    """Monta uma linha do painel fechando exatamente na coluna w."""
+    usado = sum(_visible_len(t) for t, _ in segs)
+    return (c(BOX_V, GOLD) + "".join(c(t, cor) for t, cor in segs)
+            + " " * max(0, w - usado) + c(BOX_V, GOLD))
 
 
 def banner() -> None:
@@ -90,8 +104,8 @@ def banner() -> None:
     w = width() - 2
     print()
     print(c(BOX_TL + BOX_H * w + BOX_TR, GOLD))
-    print(c(BOX_V, GOLD) + center(f"{SIGIL}  {NAME}  {SIGIL}", GOLD + BOLD) + c(BOX_V, GOLD))
-    print(c(BOX_V, GOLD) + center("automação de opções binárias · ambiente demo", SAND) + c(BOX_V, GOLD))
+    print(c(BOX_V, GOLD) + center(f"{SIGIL}  {NAME}  {SIGIL}", GOLD + BOLD, w) + c(BOX_V, GOLD))
+    print(c(BOX_V, GOLD) + center("automação de opções binárias · ambiente demo", SAND, w) + c(BOX_V, GOLD))
     print(c(BOX_BL + BOX_H * w + BOX_BR, GOLD))
     print()
 
@@ -150,25 +164,21 @@ def header_account(name: str, balance: float, currency: str, pnl_today: float,
 
     print()
     print(c(BOX_TL + BOX_H * w + BOX_TR, GOLD))
-    line1 = f" {SIGIL} {NAME}"
-    pad1 = " " * max(1, w - _visible_len(line1) - len(mode_label) - 4)
-    print(c(BOX_V, GOLD) + c(line1, GOLD + BOLD) + pad1
-          + c(f"[ {mode_label} ]", mode_color + BOLD) + " " + c(BOX_V, GOLD))
 
-    print(c(BOX_V, GOLD) + c(" " * w, CREAM) + c(BOX_V, GOLD))
+    esq = f" {SIGIL} {NAME}"
+    dir_ = f"[ {mode_label} ]"
+    meio = " " * max(1, w - _visible_len(esq) - _visible_len(dir_) - 2)
+    print(_painel([(esq, GOLD + BOLD), (meio, CREAM), (dir_ + " ", mode_color + BOLD)], w))
 
+    print(c(BOX_V, GOLD) + " " * w + c(BOX_V, GOLD))
+
+    col = 21
     saldo = f"{balance:,.2f} {currency}"
     pnl = f"{sign}{pnl_today:,.2f} {currency}"
-    col = 22
-    l1 = "  SALDO"
-    l2 = "  PnL HOJE"
-    l3 = "  CORRETORA"
-    print(c(BOX_V, GOLD) + f" {c(l1, SAND):<{col + 11}}{c(saldo, CREAM + BOLD)}"
-          + " " * max(0, w - col - len(saldo) - 13) + c(BOX_V, GOLD))
-    print(c(BOX_V, GOLD) + f" {c(l2, SAND):<{col + 11}}{c(pnl, pnl_color + BOLD)}"
-          + " " * max(0, w - col - len(pnl) - 13) + c(BOX_V, GOLD))
-    print(c(BOX_V, GOLD) + f" {c(l3, SAND):<{col + 11}}{c(clock, COPPER)}"
-          + " " * max(0, w - col - len(clock) - 13) + c(BOX_V, GOLD))
+    for rotulo, valor, cor in (("SALDO", saldo, CREAM + BOLD),
+                               ("PnL HOJE", pnl, pnl_color + BOLD),
+                               ("CORRETORA", clock, COPPER)):
+        print(_painel([(f"  {rotulo:<{col - 2}}", SAND), (valor, cor)], w))
 
     print(c(BOX_BL + BOX_H * w + BOX_BR, GOLD))
 
@@ -265,3 +275,196 @@ def newline_status() -> None:
         return
     sys.stdout.write("\n")
     sys.stdout.flush()
+
+
+# ─────────────────────────────────────────────────────────────────────
+#  Cartão por entrada
+# ─────────────────────────────────────────────────────────────────────
+#  Um retângulo por entrada. O título fica ACIMA da caixa, desenhada com
+#  ┌ ┐ └ ┘. O cartão nasce ABERTO (sem a borda de baixo) porque o resultado
+#  ainda não existe; a linha de espera ocupa o lugar da divisória e é
+#  reescrita no mesmo lugar até a corretora fechar a ordem. Quando fecha,
+#  a divisória substitui a espera e o resultado entra DENTRO do retângulo.
+#  Nada é reimpresso.
+
+CARTAO_W = 58                      # largura interna da caixa
+_ROT = 11                          # largura da coluna de rótulo
+_C1 = 2 + 1 + 2 + _ROT             # coluna do primeiro valor (=16)
+_C2 = 31                           # coluna do segundo rótulo
+_C2W = 7
+
+import re as _re
+from dataclasses import dataclass as _dataclass
+
+
+def _clarg(s: str) -> int:
+    """Largura em colunas, considerando os caracteres de largura dupla."""
+    return sum(2 if ch in _WIDE else 1 for ch in s)
+
+
+def _corta(segs: list[tuple[str, str]]) -> list[tuple[str, str]]:
+    """Encolhe do fim até o conteúdo caber na caixa — nunca estoura a borda."""
+    segs = list(segs)
+    while segs and sum(_clarg(t) for t, _ in segs) > CARTAO_W:
+        texto, cor = segs[-1]
+        if len(texto) <= 1:
+            segs.pop()
+        else:
+            segs[-1] = (texto[:-1], cor)
+    return segs
+
+
+def _linha(segs: list[tuple[str, str]]) -> str:
+    segs = _corta(segs)
+    usado = sum(_clarg(t) for t, _ in segs)
+    return ("  " + c(BOX_V, GOLD) + "".join(c(t, cor) for t, cor in segs)
+            + " " * max(0, CARTAO_W - usado) + c(BOX_V, GOLD))
+
+
+def _vazio() -> str:
+    return "  " + c(BOX_V + " " * CARTAO_W + BOX_V, GOLD)
+
+
+def _borda(esq: str = "┌", dir_: str = "┐") -> str:
+    return "  " + c(esq + BOX_H * CARTAO_W + dir_, GOLD)
+
+
+def _campo(icone, rot, val, cval=CREAM, rot2=None, val2=None, c2=SAND, cico=SAND) -> str:
+    segs = [(f"  {icone}  ", cico), (f"{rot:<{_ROT}}", SAND), (val, cval)]
+    if rot2:
+        segs.append((" " * max(2, _C2 - _C1 - _clarg(val)), CREAM))
+        segs.append((f"{rot2:<{_C2W}}", SAND))
+        segs.append((val2, c2))
+    return _linha(segs)
+
+
+def _continua(texto: str, cor: str = SMOKE) -> str:
+    espaco = CARTAO_W - _C1 - 1
+    if _clarg(texto) > espaco:
+        texto = texto[:espaco - 1] + "…"
+    return _linha([(" " * _C1, CREAM), (texto, cor)])
+
+
+def moeda(v: float) -> str:
+    return f"{v:.2f}".replace(".", ",")
+
+
+def moeda_sinal(v: float) -> str:
+    return ("+" if v >= 0 else "") + moeda(v)
+
+
+@_dataclass
+class EntradaCartao:
+    """Tudo que o cartão precisa saber sobre UMA entrada."""
+    titulo: str
+    cor_titulo: str
+    entrada: str
+    expira: str
+    vela: str
+    ativo: str
+    payout: float
+    direcao: str                      # "call" | "put"
+    analise_rotulo: str = "ANÁLISE"
+    analise: str = ""
+    nota: str = ""
+    stake: float = 1.0
+    gale: str = "—"
+    pnl: float = 0.0
+    saldo: float = 0.0
+    cor_stake: str = CREAM
+    cor_gale: str = SAND
+
+
+def cartao_aberto(e: EntradaCartao) -> list[str]:
+    """Desenha o cartão SEM a borda de baixo — o resultado entra depois."""
+    call = e.direcao.lower() == "call"
+    cor_dir = OLIVE if call else EMBER
+    seta = "▲" if call else "▼"
+
+    esq = f"  ◷  ENTRADA {e.entrada}   EXPIRA {e.expira}"
+    dir_ = f"VELA {e.vela}"
+    sobre = CARTAO_W - _clarg(esq) - _clarg(dir_) - 1
+    linha_h = _linha([
+        ("  ◷  ", SAND), ("ENTRADA ", SAND), (e.entrada, CREAM),
+        ("   EXPIRA ", SAND), (e.expira, CREAM),
+        (" " * max(1, sobre), CREAM), (dir_, SAND),
+    ])
+
+    linhas = [
+        f"  {c('◆', e.cor_titulo)} {c(e.titulo, e.cor_titulo + BOLD)}",
+        _borda("┌", "┐"),
+        _vazio(),
+        linha_h,
+        _campo("◈", "PAR", e.ativo, CREAM, "PAYOUT", f"{e.payout * 100:.0f}%"),
+        _campo("▸", "DIREÇÃO", f"{e.direcao.upper()} {seta}", cor_dir),
+        _campo("✦", e.analise_rotulo, e.analise),
+    ]
+    if e.nota:
+        linhas.append(_continua(e.nota))
+    linhas += [
+        _borda("├", "┤"),
+        _campo("●", "STAKE", moeda(e.stake), e.cor_stake, "GALE", e.gale, e.cor_gale),
+        _campo("●", "PnL ACTUAL", moeda_sinal(e.pnl),
+               OLIVE if e.pnl >= 0 else RUST, "SALDO", moeda(e.saldo)),
+    ]
+    return linhas
+
+
+def cartao_espera(segundos: float) -> str:
+    """Linha que ocupa o lugar da divisória enquanto a ordem está aberta."""
+    return _linha([("  ⋯  ", SMOKE),
+                   (f"aguardando resultado · {max(0, int(round(segundos)))}s", SMOKE)])
+
+
+def cartao_fechar(estado: str, valor: float, extra: str = "",
+                  cor_extra: str = SMOKE) -> list[str]:
+    """Fecha a caixa com o resultado dentro. estado: win | loss | equal."""
+    if estado == "win":
+        ico, nome, cor = "✓", "WIN ", OLIVE
+    elif estado == "equal":
+        ico, nome, cor = "=", "EMPATE", SAND
+    else:
+        ico, nome, cor = "✕", "LOSS", RUST
+
+    linhas = [
+        _borda("├", "┤"),
+        _linha([(f"  {ico}  ", cor), ("RESULTADO  ", SAND),
+                (f"{nome:<7}", cor), (moeda_sinal(valor), cor)]),
+    ]
+    if extra:
+        linhas.append(_linha([(" " * 5, CREAM), (extra, cor_extra)]))
+    linhas.append(_borda("└", "┘"))
+    return linhas
+
+
+# ── escrita ao vivo da linha de espera ───────────────────────────────
+_espera_largura = [0]
+
+
+def espera_escrever(linha: str) -> None:
+    """Escreve a linha de espera sem quebrar linha (fica reescrevível)."""
+    if not is_tty():
+        return
+    sys.stdout.write(linha)
+    sys.stdout.flush()
+    _espera_largura[0] = _visible_len(linha)
+
+
+def espera_atualizar(linha: str) -> None:
+    """Reescreve a linha de espera no mesmo lugar."""
+    if not is_tty():
+        return
+    # folga fixa: todos os quadros têm a mesma largura, e a sobra cobre o
+    # caso de algum glifo ser renderizado como largura dupla
+    sys.stdout.write("\r" + linha + " " * 8)
+    sys.stdout.flush()
+    _espera_largura[0] = _visible_len(linha)
+
+
+def espera_fechar(linha: str) -> None:
+    """Troca a linha de espera pela divisória e desce para o resultado."""
+    if not is_tty():
+        return
+    sys.stdout.write("\r" + linha + " " * 8 + "\n")
+    sys.stdout.flush()
+    _espera_largura[0] = 0
