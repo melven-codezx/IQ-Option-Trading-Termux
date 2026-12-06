@@ -23,7 +23,8 @@ from src.catalog import Catalog
 from src.catalogacao import Catalogacao, JANELA_PADRAO, catalogar_varios
 from src.engine import Config, Engine, aviso_matematico, resumo_final
 from src.logger import get_logger
-from src.mhi import GALES_FIXO, ENTRADA_POR_VARIANTE, exposicao_da_escada, stake_inteiro
+from src.mhi import (GALES_FIXO, MULTIPLICADOR_GALE, ENTRADA_POR_VARIANTE,
+                     exposicao_da_escada, margem_minima, stake_inteiro)
 from src.risk import Params, RiskEngine
 
 log = get_logger()
@@ -168,7 +169,7 @@ def barreira_conta_real() -> bool:
     ui.section("conta real · pare e leia")
     ui.kv("acurácia da MHI", "50,75%", ui.SAND)
     ui.kv("necessário para empatar", "53,48%", ui.EMBER)
-    ui.kv(f"com {GALES_FIXO} gales", "1 ciclo em 17 perde a escada inteira", ui.RUST)
+    ui.kv(f"com {GALES_FIXO} gales", "1 ciclo em 8 perde a escada inteira", ui.RUST)
     ui.blank()
     ui.warn("este robô foi medido e perde dinheiro. em conta real, isso é prejuízo real.")
     ui.blank()
@@ -195,6 +196,7 @@ def configurar(payout: float, saldo: float,
 
     ui.blank()
     ui.kv("gales (GALES)", f"{GALES_FIXO}  ·  fixo por definição da estratégia", ui.GOLD)
+    ui.kv("multiplicador", f"× {MULTIPLICADOR_GALE} sobre a entrada anterior", ui.GOLD)
     ui.blank()
 
     # ── variante: a catalogação sugere, o operador confirma ──
@@ -231,14 +233,20 @@ def configurar(payout: float, saldo: float,
         ui.success(f"{variant} · entrada na vela {entrada} do quadrante")
 
     # exposição total da escada
-    total = exposicao_da_escada(stake, GALES_FIXO, payout)
+    total = exposicao_da_escada(stake, GALES_FIXO)
+    margem = margem_minima(stake, GALES_FIXO, payout)
     ui.blank()
     ui.kv("escada de gales", "  →  ".join(
-        f"{stake_inteiro(stake, g, payout):.0f}" for g in range(GALES_FIXO + 1)
+        f"{stake_inteiro(stake, g):.0f}" for g in range(GALES_FIXO + 1)
     ), ui.SMOKE)
     ui.kv("exposição máxima do ciclo",
           f"{total:.2f}  ({total / saldo * 100:.1f}% do saldo)",
           ui.EMBER if total > saldo * 0.3 else ui.SAND)
+    ui.kv("margem se o último gale vencer", f"{margem:+.2f}",
+          ui.OLIVE if margem > 0 else ui.RUST)
+    if margem <= 0:
+        ui.error(f"com payout de {payout * 100:.1f}%, esta escada não fecha: "
+                 "um gale vencedor ainda deixaria o ciclo no vermelho")
     if total > saldo:
         ui.error("a escada de gales excede o saldo — o ciclo vai quebrar no meio")
         if not ui.confirm("continuar mesmo assim?", "SIM"):

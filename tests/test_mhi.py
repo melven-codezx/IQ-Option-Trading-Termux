@@ -13,11 +13,14 @@ from src.mhi import (  # noqa: E402
     ANALISE,
     ENTRADA_POR_VARIANTE,
     GALES_FIXO,
+    MULTIPLICADOR_GALE,
     analisar,
     cor,
     entrada_da_variante,
     exposicao_da_escada,
+    margem_minima,
     gales_da_variante,
+    QUADRANTE,
     inicio_do_quadrante,
     posicao_no_quadrante,
     stake_do_gale,
@@ -140,73 +143,95 @@ def test_vela_de_entrada_marcada_no_sinal():
 
 
 # ─────────────────────────────────────────────────────────────────────
-#  Gales: 3 fixos, velas seguintes
+#  Gales: 2 fixos, multiplicador 2,2
 # ─────────────────────────────────────────────────────────────────────
-def test_gales_fixos_em_tres():
-    assert GALES_FIXO == 3
+def test_gales_fixos_em_dois():
+    assert GALES_FIXO == 2
     for v in ("MHI1", "MHI2", "MHI3"):
-        assert gales_da_variante(v) == 3
+        assert gales_da_variante(v) == 2
+
+
+def test_multiplicador_e_dois_virgula_dois():
+    assert MULTIPLICADOR_GALE == 2.2
 
 
 def test_velas_do_ciclo():
-    assert velas_do_ciclo("MHI1") == 4
-    assert velas_do_ciclo("MHI2") == 4
-    assert velas_do_ciclo("MHI3") == 4
+    assert velas_do_ciclo("MHI1") == 3
+    assert velas_do_ciclo("MHI2") == 3
+    assert velas_do_ciclo("MHI3") == 3
 
 
 @pytest.mark.parametrize("variante,gale,vela_esperada", [
-    ("MHI1", 0, 1), ("MHI1", 1, 2), ("MHI1", 2, 3), ("MHI1", 3, 4),
-    ("MHI2", 0, 2), ("MHI2", 1, 3), ("MHI2", 2, 4), ("MHI2", 3, 5),
-    ("MHI3", 0, 3), ("MHI3", 1, 4), ("MHI3", 2, 5), ("MHI3", 3, 6),
+    ("MHI1", 0, 1), ("MHI1", 1, 2), ("MHI1", 2, 3),
+    ("MHI2", 0, 2), ("MHI2", 1, 3), ("MHI2", 2, 4),
+    ("MHI3", 0, 3), ("MHI3", 1, 4), ("MHI3", 2, 5),
 ])
 def test_vela_de_cada_gale(variante, gale, vela_esperada):
     assert vela_do_gale(variante, gale) == vela_esperada
 
 
-def test_mhi3_terceiro_gale_atravessa_o_quadrante():
-    """Decisão do operador: o ciclo da MHI3 vai até a vela 6."""
-    assert posicao_no_quadrante(300) == 0          # vela 6 = 1ª do quadrante seguinte
-    assert vela_do_gale("MHI3", 3) == 6
+def test_ciclo_cabe_no_quadrante_em_todas_as_variantes():
+    """Com 2 gales a MHI3 não precisa mais atravessar para o quadrante seguinte."""
+    for variante in ("MHI1", "MHI2", "MHI3"):
+        assert vela_do_gale(variante, GALES_FIXO) <= QUADRANTE
 
 
 # ─────────────────────────────────────────────────────────────────────
-#  Escada de recuperação
+#  Escada: cada gale é 2,2× o anterior
 # ─────────────────────────────────────────────────────────────────────
-def test_escada_com_base_um_e_payout_87():
-    assert stake_do_gale(1.0, 0, 0.87) == 1.00
-    assert stake_do_gale(1.0, 1, 0.87) == 2.30
-    assert stake_do_gale(1.0, 2, 0.87) == 4.95
-    assert stake_do_gale(1.0, 3, 0.87) == 10.63
+def test_escada_teorica_com_base_um():
+    assert stake_do_gale(1.0, 0) == 1.00
+    assert stake_do_gale(1.0, 1) == 2.20
+    assert stake_do_gale(1.0, 2) == 4.84
 
 
-def test_cada_gale_recupera_o_perdido_e_lucra_a_base():
-    base, payout = 1.0, 0.87
-    perdido = 0.0
-    for g in range(4):
-        stake = stake_do_gale(base, g, payout)
-        # se este gale ganhar, o resultado do ciclo tem que ser positivo
-        liquido = stake * payout - perdido
-        assert liquido > 0, f"gale {g} nao cobre a escada"
-        perdido += stake
+def test_escada_teorica_com_base_dois():
+    assert [stake_do_gale(2.0, g) for g in range(3)] == [2.00, 4.40, 9.68]
 
 
-def test_exposicao_da_escada_usa_stakes_inteiros():
-    # teórico daria 18,88; a corretora só aceita inteiro, então 1+2+5+11 = 19
-    assert exposicao_da_escada(1.0, 3, 0.87) == pytest.approx(19.0, abs=0.01)
+def test_cada_gale_e_dois_virgula_dois_vezes_o_anterior():
+    anterior = stake_do_gale(5.0, 0)
+    for g in (1, 2):
+        atual = stake_do_gale(5.0, g)
+        assert atual == pytest.approx(anterior * MULTIPLICADOR_GALE, abs=0.01)
+        anterior = atual
 
 
-def test_stake_inteiro_nunca_deixa_o_gale_no_prejuizo():
-    base, payout = 1.0, 0.87
-    perdido = 0.0
-    for g in range(4):
-        n = stake_inteiro(base, g, payout)
-        assert isinstance(n, int) and n >= 1
-        assert n * payout > perdido, f"gale {g} nao cobre a perda"
-        perdido += n
+def test_arredondamento_nunca_cai_para_o_dobro():
+    """2,20 arredondado para baixo viraria 2 — justamente o que foi rejeitado."""
+    assert stake_inteiro(1.0, 1) == 3, "2,2 tem que virar 3, não 2"
+    assert stake_inteiro(1.0, 2) == 5
 
 
-def test_stake_inteiro_com_base_um():
-    assert [stake_inteiro(1.0, g, 0.87) for g in range(4)] == [1, 2, 5, 11]
+def test_stake_inteiro_por_base():
+    assert [stake_inteiro(1.0, g) for g in range(3)] == [1, 3, 5]
+    assert [stake_inteiro(2.0, g) for g in range(3)] == [2, 5, 10]
+    assert [stake_inteiro(5.0, g) for g in range(3)] == [5, 11, 25]
+
+
+def test_stake_inteiro_nunca_e_menor_que_o_teorico():
+    for base in (1.0, 2.0, 3.0, 7.0, 12.5):
+        for g in range(GALES_FIXO + 1):
+            assert stake_inteiro(base, g) >= stake_do_gale(base, g)
+
+
+def test_stake_inteiro_respeita_o_minimo():
+    assert stake_inteiro(1.0, 0) >= 1
+
+
+def test_exposicao_da_escada():
+    assert exposicao_da_escada(1.0, GALES_FIXO) == pytest.approx(9.0)
+    assert exposicao_da_escada(2.0, GALES_FIXO) == pytest.approx(17.0)
+
+
+def test_margem_minima_positiva_no_payout_tipico():
+    for payout in (0.86, 0.87, 0.90, 0.92):
+        assert margem_minima(2.0, GALES_FIXO, payout) > 0, f"escada nao fecha @{payout}"
+
+
+def test_margem_minima_detecta_escada_quebrada():
+    """Payout baixo demais: um gale vencedor ainda fecharia no vermelho."""
+    assert margem_minima(1.0, GALES_FIXO, 0.50) <= 0
 
 
 def test_variante_valida():

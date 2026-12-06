@@ -1,5 +1,14 @@
 # Teste ao vivo — registro
 
+> **Nota de contexto.** Este teste foi executado quando o robô ainda usava
+> **3 gales** com escada de recuperação. Depois disso a configuração mudou para
+> **2 gales com multiplicador 2,2**. O registro abaixo é o que de fato
+> aconteceu na conta naquele momento — não foi reescrito.
+>
+> O que continua válido: login, catálogo, entrada na vela certa, execução de
+> ordem real, leitura de resultado, TP automático, reconexão e a correção dos
+> seis defeitos da seção 6. O que mudou foi só a escada.
+
 Execução real contra a API da IQ Option, conta **PRACTICE**, em **05/12/2026**
 (sábado, portanto apenas ativos OTC disponíveis). Todos os números abaixo
 saíram da sessão, não de simulação.
@@ -69,7 +78,7 @@ encerrando a sessão com mensagem clara em vez de insistir num par bloqueado.
 
 ## 4. Sessão autônoma completa
 
-Ativo `MU-OTC`, MHI1, base 1,00, TP 2,00, SL 2,00, gales 3 (fixos).
+Ativo `MU-OTC`, MHI1, base 1,00, TP 2,00, SL 2,00, gales 3 (configuração da época).
 
 | Ciclo | Sinal | Entrada | Resultado |
 |---|---|---|---|

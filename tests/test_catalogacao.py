@@ -91,10 +91,11 @@ def test_mhi1_vence_no_gale_1():
     assert (gale, ganhou) == (1, True)
 
 
-def test_mhi1_perde_tudo_quando_as_quatro_velas_sao_verdes():
+def test_mhi1_perde_tudo_quando_as_tres_velas_do_ciclo_sao_verdes():
+    """Com 2 gales o ciclo ocupa 3 velas: entrada, gale 1 e gale 2."""
     mapa = cenario(["v", "v", "v", "v", "r"], ["v", "v", "v", "v", "v"])
     gale, ganhou, empate = _simular_ciclo(mapa, BASE + 300, "MHI1", "put")
-    assert (gale, ganhou, empate) == (3, False, False)
+    assert (gale, ganhou, empate) == (2, False, False)
 
 
 def test_mhi1_empata_em_doji():
@@ -103,30 +104,27 @@ def test_mhi1_empata_em_doji():
     assert (gale, ganhou, empate) == (0, True, True)
 
 
-def test_mhi3_atravessa_para_o_quadrante_seguinte():
-    """MHI3 entra na vela 3 e o 3º gale cai na vela 6 = 1ª do quadrante seguinte."""
-    # q0 análise → put. q1: pos2,3,4 verdes (perde), q2 pos0 verde (perde gale 3)
+def test_mhi3_fecha_o_ciclo_dentro_do_quadrante():
+    """Com 2 gales a MHI3 usa as velas 3, 4 e 5 — não sai mais do quadrante."""
+    # q1: pos2 verde (perde), pos3 verde (perde), pos4 vermelho (ganha o gale 2)
     mapa = cenario(
         ["v", "v", "v", "v", "r"],
-        ["v", "v", "v", "v", "v"],
-        ["v", "v", "v", "v", "v"],
-    )
-    gale, ganhou, empate = _simular_ciclo(mapa, BASE + 300, "MHI3", "put")
-    assert (gale, ganhou) == (3, False)
-
-    # agora q2 começa vermelho → o gale 3 da MHI3 vence lá
-    mapa2 = cenario(
         ["v", "v", "v", "v", "r"],
-        ["v", "v", "v", "v", "v"],
         ["r", "v", "v", "v", "v"],
     )
-    gale2, ganhou2, _ = _simular_ciclo(mapa2, BASE + 300, "MHI3", "put")
-    assert (gale2, ganhou2) == (3, True)
+    gale, ganhou, _ = _simular_ciclo(mapa, BASE + 300, "MHI3", "put")
+    assert (gale, ganhou) == (2, True)
+
+    # se as três forem verdes, perde tudo dentro do próprio quadrante
+    mapa2 = cenario(["v", "v", "v", "v", "r"], ["v", "v", "v", "v", "v"])
+    assert _simular_ciclo(mapa2, BASE + 300, "MHI3", "put") == (2, False, False)
 
 
 def test_sem_historico_suficiente_devolve_none():
-    mapa = cenario(["v", "v", "v", "v", "r"], ["v", "v", "v", "v", "v"])
-    # MHI3 gale 3 precisa da 1ª vela do quadrante seguinte, que não existe
+    """Se faltar vela do ciclo, o quadrante não pode ser avaliado."""
+    velas = quadrante(0, ["v", "v", "v", "v", "r"]) + quadrante(1, ["v", "v", "v"])
+    mapa = _indexar(velas)          # q1 só tem as posições 0, 1 e 2
+    assert _simular_ciclo(mapa, BASE + 300, "MHI1", "put") == (2, False, False)
     assert _simular_ciclo(mapa, BASE + 300, "MHI3", "put") is None
 
 
@@ -154,16 +152,13 @@ def test_ciclo_nao_depende_de_velas_posteriores():
     sem_futuro = cenario(q0, q1)
     com_futuro = cenario(q0, q1, q2)
 
-    for variante in ("MHI1", "MHI2"):
+    for variante in ("MHI1", "MHI2", "MHI3"):
         assert (_simular_ciclo(sem_futuro, BASE + 300, variante, "put")
                 == _simular_ciclo(com_futuro, BASE + 300, variante, "put")), \
             f"{variante} mudou de resultado por causa de velas futuras"
 
     # MHI1: entrada verde (perde) → gale 1 vermelho (vence)
     assert _simular_ciclo(sem_futuro, BASE + 300, "MHI1", "put") == (1, True, False)
-    # MHI3 só fecha o ciclo com a vela que vem depois — comportamento esperado
-    assert _simular_ciclo(sem_futuro, BASE + 300, "MHI3", "put") is None
-    assert _simular_ciclo(com_futuro, BASE + 300, "MHI3", "put") == (3, True, False)
 
 
 def test_sem_velas_devolve_zero():

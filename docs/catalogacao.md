@@ -24,7 +24,7 @@ de trás para frente. Em cada quadrante:
 1. pega as **3 últimas velas do quadrante anterior**;
 2. aplica a regra MHI — minoria define a direção, doji invalida;
 3. simula o **ciclo inteiro** de cada variante (MHI1, MHI2, MHI3): entrada na
-   vela da variante e, se perder, os 3 gales nas velas seguintes;
+   vela da variante e, se perder, os 2 gales nas velas seguintes;
 4. anota se venceu de primeira, no gale 1, 2, 3, ou se perdeu.
 
 Só velas **fechadas** entram na conta — não há vazamento de futuro.
@@ -39,7 +39,7 @@ tela de catálogo.
 ```
 
 - **MHI3** — a variante com melhor desempenho naquele par
-- **11/12 ciclos** — ciclos vencedores contando os 3 gales
+- **11/12 ciclos** — ciclos vencedores contando os 2 gales
 - **direto 58%** — ciclos vencidos já na entrada, sem gale
 - **dentro do acaso** — a taxa não é distinguível de sorte (ver abaixo)
 
@@ -54,10 +54,10 @@ geradas por sorteio, sem vantagem nenhuma, coin flip de verdade. O resultado:
 
 | Métrica | Sorte pura produz |
 |---|---|
-| Ciclos vencedores (com 3 gales) — média | **97%** |
-| Ciclos vencedores — mediana | **100%** |
-| Vitórias diretas — média | **58%** |
-| Pares que mostram "100% dos ciclos" | **71%** |
+| Ciclos vencedores (com 2 gales) — média | **93%** |
+| Ciclos vencedores — mediana | **92%** |
+| Vitórias diretas — média | **57%** |
+| Pares que mostram "100% dos ciclos" | **43%** |
 
 Ou seja: **numa janela de 12 quadrantes, 100% de ciclos vencedores é o
 resultado mais comum — mesmo sem vantagem alguma.**
@@ -66,10 +66,10 @@ resultado mais comum — mesmo sem vantagem alguma.**
 
 Duas razões somadas:
 
-1. **O teto satura.** Com 3 gales você tem 4 chances de acertar. Se cada uma
-   fosse um cara-ou-coroa independente, a chance de perder as quatro seria
-   6,25% — então ~94% dos ciclos venceriam por construção. O indicador não tem
-   para onde subir, e todo par parece bom.
+1. **O teto satura.** Com 2 gales você tem 3 chances de acertar. Se cada uma
+   fosse um cara-ou-coroa independente, a chance de perder as três seria
+   12,5% — então ~88% dos ciclos venceriam por construção. O indicador tem
+   pouca faixa útil, e a maioria dos pares parece boa.
 
 2. **Escolher a melhor de 3 variantes é overfitting.** As três variantes usam
    a mesma direção e velas vizinhas, então são altamente correlacionadas.
@@ -79,10 +79,10 @@ Duas razões somadas:
 
 ### O que ainda discrimina
 
-Só a **taxa direta** tem folga para variar. A referência de 58% é o que a
+Só a **taxa direta** tem folga para variar. A referência de 57% é o que a
 sorte entrega na melhor das 3 variantes. Para bater o acaso com 95% de
-confiança em 12 quadrantes, seria preciso algo em torno de **75% de vitórias
-diretas** — bem longe dos 58% que aparecem naturalmente.
+confiança em 12 quadrantes, seria preciso algo em torno de **78% de vitórias
+diretas** — bem longe dos 57% que aparecem naturalmente.
 
 O robô marca cada par como `dentro do acaso` ou não, usando exatamente esse
 teste (escore z das vitórias diretas contra 50%).
@@ -114,5 +114,5 @@ bate o acaso. A decisão de operar continua sendo de quem opera.
 
 Isto não é um defeito de implementação. É o que 12 amostras permitem concluir,
 e o teste nulo foi rodado para medir exatamente isso. Um catalogador que
-mostrasse 92% e não avisasse que a sorte produz 97% estaria enganando o
+mostrasse 92% e não avisasse que a sorte produz 93% estaria enganando o
 usuário — mesmo que a conta esteja certa.

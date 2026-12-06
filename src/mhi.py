@@ -40,15 +40,25 @@ Estratégia MHI — implementação conforme a definição documentada da comuni
   e o script Catalogador Binarias Padron MHI (TradingView).
 
 ═══════════════════════════════════════════════════════════════════════
-  GALES — 3 fixos (decidido pelo operador)
+  GALES — 2 fixos, multiplicador 2,2
 ═══════════════════════════════════════════════════════════════════════
 
-  A documentação da comunidade fala em "até 2 martingales". O operador
-  determinou 3 gales obrigatórios em todas as variantes. Consequência
-  na MHI 3: o 3º gale cai na vela 6, que já é a 1ª vela do quadrante
-  seguinte. Decisão registrada: o ciclo ATRAVESSA o quadrante e mantém
-  a direção original. A análise do quadrante seguinte, porém, já foi
-  feita — o ciclo que atravessa não é reavaliado.
+  Dois gales em todas as variantes. Cada gale vale 2,2× o anterior:
+
+      base 1,00  →  gale 1 = 2,20  →  gale 2 = 4,84
+      enviado    →  1 · 3 · 5   (a corretora só aceita inteiro)
+
+  O arredondamento é SEMPRE PARA CIMA: arredondar 2,20 para 2 seria
+  justamente a multiplicação por 2 que foi descartada, e deixaria o
+  gale menor do que a regra manda.
+
+  Com 2 gales o ciclo inteiro cabe dentro do quadrante, em todas as
+  variantes — inclusive a MHI 3, que antes precisava de uma 4ª entrada
+  já no quadrante seguinte. isso deixou de acontecer:
+
+      MHI 1:  entrada v1 · gale1 v2 · gale2 v3
+      MHI 2:  entrada v2 · gale1 v3 · gale2 v4
+      MHI 3:  entrada v3 · gale1 v4 · gale2 v5
 
   Direção dos gales: sempre a mesma da entrada. Gale é recuperação,
   não nova leitura de mercado.
@@ -56,11 +66,16 @@ Estratégia MHI — implementação conforme a definição documentada da comuni
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass
 
 QUADRANTE = 5
 ANALISE = 3
-GALES_FIXO = 3          # obrigatório em todas as variantes (decisão do operador)
+GALES_FIXO = 2          # fixo em todas as variantes (decisão do operador)
+
+# Cada gale é o anterior multiplicado por 2,2 — e não por 2.
+# Com base 1,00 a escada teórica é 1 · 2,20 · 4,84.
+MULTIPLICADOR_GALE = 2.2
 
 # variante -> índice (0-based) da vela de entrada dentro do quadrante atual
 ENTRADA_POR_VARIANTE = {"MHI1": 0, "MHI2": 1, "MHI3": 2}
@@ -170,52 +185,50 @@ def analisar(velas_anteriores: list[dict], variante: str = "MHI2") -> Sinal | No
 
 
 # ─────────────────────────────────────────────────────────────────────
-def stake_do_gale(base: float, indice_gale: int, payout: float) -> float:
-    """Stake do n-ésimo gale, para recuperar o perdido e lucrar `base`.
+def stake_do_gale(base: float, indice_gale: int) -> float:
+    """Stake teórico do n-ésimo gale: 2,2× o anterior.
 
-        stake = (perdido acumulado + base) / payout
+        stake = base × 2,2^n
 
-    Com base=1,00 e payout=87%:  gale0=1,00 · gale1=2,30 · gale2=4,94 · gale3=10,62
-    O crescimento é ~2,3x por passo — é o que a matemática exige, e é por isso
-    que uma escada de 3 gales consome 18,9x a aposta inicial.
+    Com base 1,00:  gale0 = 1,00 · gale1 = 2,20 · gale2 = 4,84
     """
-    p = max(payout, 0.01)
-    perdido = 0.0
-    stake = base
-    for _ in range(indice_gale):
-        perdido += stake
-        stake = (base + perdido) / p
-    return round(stake + 0.005, 2)
+    return round(base * (MULTIPLICADOR_GALE ** indice_gale), 2)
 
 
-def stake_inteiro(base: float, indice_gale: int, payout: float) -> int:
-    """Stake realmente enviado à corretora: inteiro, e nunca abaixo do previsto.
+def stake_inteiro(base: float, indice_gale: int) -> int:
+    """Stake realmente enviado à corretora: inteiro e arredondado PARA CIMA.
 
-    A IQ Option recusa frações. Arredondar para o inteiro mais próximo é o que
-    menos capital compromete, mas um arredondamento para baixo poderia fazer o
-    gale não cobrir a perda. A guarda final garante que qualquer gale vencedor
-    devolva pelo menos o que já foi perdido no ciclo.
+    A IQ Option recusa frações. Arredondar 2,20 para 2 desfaria a regra dos
+    2,2×, então o arredondamento é sempre para cima.
 
-        base 1,00 @ 87%:  1 · 2 · 5 · 11
+        base 1,00:  1 · 3 · 5
+        base 2,00:  2 · 5 · 10
     """
-    alvo = stake_do_gale(base, indice_gale, payout)
-    n = max(1, int(round(alvo)))
-
-    perdido = 0.0
-    for g in range(indice_gale):
-        perdido += stake_inteiro(base, g, payout)
-    while n * payout <= perdido:
-        n += 1
-    return n
+    alvo = base * (MULTIPLICADOR_GALE ** indice_gale)
+    return max(1, int(math.ceil(alvo - 1e-9)))
 
 
-def exposicao_da_escada(base: float, gales: int, payout: float) -> float:
+def exposicao_da_escada(base: float, gales: int) -> float:
     """Soma de todas as entradas de um ciclo completo (pior caso).
 
     Usa os stakes inteiros de verdade, não os valores teóricos: é o número
     que sai do saldo se a escada inteira perder.
     """
-    total = 0.0
+    return float(sum(stake_inteiro(base, g) for g in range(gales + 1)))
+
+
+def margem_minima(base: float, gales: int, payout: float) -> float:
+    """Pior resultado de um ciclo que NÃO perdeu tudo.
+
+    Para cada gale, calcula o lucro caso ele vença (stake × payout menos o que
+    já foi perdido) e devolve o menor. Se der negativo, a escada não fecha no
+    payout atual: um gale vencedor ainda deixaria o ciclo no vermelho.
+    """
+    pior = None
+    perdido = 0.0
     for g in range(gales + 1):
-        total += stake_inteiro(base, g, payout)
-    return round(total, 2)
+        stake = stake_inteiro(base, g)
+        margem = stake * payout - perdido
+        pior = margem if pior is None else min(pior, margem)
+        perdido += stake
+    return round(pior if pior is not None else 0.0, 2)

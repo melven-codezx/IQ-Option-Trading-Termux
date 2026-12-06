@@ -12,9 +12,8 @@ Ciclo de operação
     3. A entrada acontece na vela da variante:
            MHI1 → 1ª vela · MHI2 → 2ª vela · MHI3 → 3ª vela
     4. Se perder, os gales seguem nas velas imediatamente seguintes, na
-       mesma direção. São 3 gales fixos.
-    5. Na MHI3 o 3º gale cai na vela 6, já no quadrante seguinte — o ciclo
-       atravessa a fronteira e mantém a direção. Isso é intencional.
+       mesma direção. São 2 gales fixos, cada um valendo 2,2× o anterior.
+       Com 2 gales o ciclo cabe inteiro no quadrante, em todas as variantes.
 
 Resiliência
 ───────────
@@ -278,7 +277,7 @@ class Engine:
         total_ciclo = 0.0
 
         for gale in range(GALES_FIXO + 1):
-            valor = float(stake_inteiro(base, gale, self.cfg.payout))
+            valor = float(stake_inteiro(base, gale))
 
             if valor > self.risk.e.saldo:
                 ui.warn(f"saldo insuficiente para o {'gale ' + str(gale) if gale else 'entrada'} "

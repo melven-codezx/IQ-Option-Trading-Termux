@@ -13,7 +13,7 @@ Para cada quadrante do histórico:
   1. pega as 3 últimas velas do quadrante ANTERIOR;
   2. aplica a regra MHI (minoria define a direção, doji invalida);
   3. para cada variante (MHI1, MHI2, MHI3), simula o ciclo inteiro —
-     entrada na vela da variante e, se perder, os 3 gales nas velas
+     entrada na vela da variante e, se perder, os 2 gales nas velas
      seguintes, sempre na mesma direção;
   4. anota se o ciclo venceu de primeira, no gale 1, 2, 3, ou se perdeu.
 
@@ -65,8 +65,8 @@ class Desempenho:
     def taxa_direta(self) -> float:
         """Fração de ciclos vencidos já na entrada, sem gale.
 
-        É a única métrica que ainda tem espaço para variar: com 3 gales o teto
-        de 94% se satura e tudo parece bom.
+        É a única métrica que ainda tem espaço para variar: com 2 gales o
+        teto satura em ~88% e quase todo par parece bom.
         """
         return self.diretas / self.ciclos if self.ciclos else 0.0
 
@@ -260,8 +260,8 @@ def avaliar(velas: list[dict], quadrantes: int = JANELA_PADRAO) -> dict[str, Des
 def catalogar(broker, ativo: str, payout: float,
               quadrantes: int = JANELA_PADRAO) -> Catalogacao:
     """Baixa o histórico do par e devolve a catalogação das três variantes."""
-    # 5 velas por quadrante, +2 quadrantes de folga (análise e transbordo do
-    # gale 3 da MHI3, que cai na primeira vela do quadrante seguinte).
+    # 5 velas por quadrante, +3 de folga: um para a análise (quadrante
+    # anterior) e dois para garantir quadrantes completos nas bordas.
     necessario = QUADRANTE * (quadrantes + 3) + 10
     velas = broker.candles(ativo, _JANELA_M1, necessario)
 

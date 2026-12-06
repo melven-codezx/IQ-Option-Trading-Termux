@@ -24,8 +24,8 @@ cores quentes no terminal.
 | 6 | Opera **automaticamente**, mostrando o **relógio da corretora** em tempo real |
 | 7 | **Reconecta sozinho** quando a internet cai |
 
-Os **gales são fixos em 3** e não são configuráveis — é a definição da
-estratégia usada aqui.
+Os **gales são fixos em 2**, cada um valendo **2,2× o anterior** — e não
+o dobro. Não são configuráveis.
 
 ---
 
@@ -47,13 +47,12 @@ A entrada é o que diferencia as variantes:
 
 | Variante | Entrada | Gales |
 |---|---|---|
-| **MHI1** | 1ª vela do quadrante atual | velas 2, 3 e 4 |
-| **MHI2** | 2ª vela do quadrante atual | velas 3, 4 e 5 |
-| **MHI3** | 3ª vela do quadrante atual | velas 4, 5 e **6** |
+| **MHI1** | 1ª vela do quadrante atual | velas 2 e 3 |
+| **MHI2** | 2ª vela do quadrante atual | velas 3 e 4 |
+| **MHI3** | 3ª vela do quadrante atual | velas 4 e 5 |
 
-Na MHI3 o 3º gale cai na 1ª vela do quadrante seguinte: o ciclo **atravessa a
-fronteira** e mantém a direção original. Detalhes em
-[`docs/estrategia-mhi.md`](docs/estrategia-mhi.md).
+Com 2 gales o ciclo inteiro cabe dentro do quadrante, em todas as variantes.
+Detalhes em [`docs/estrategia-mhi.md`](docs/estrategia-mhi.md).
 
 ---
 
@@ -109,12 +108,12 @@ nenhuma. O resultado:
 
 | Métrica | Sorte pura produz |
 |---|---|
-| Ciclos vencedores (3 gales) | média **97%** · mediana **100%** |
-| Vitórias diretas | média **58%** |
-| Pares exibindo "100% dos ciclos" | **71%** |
+| Ciclos vencedores (2 gales) | média **93%** · mediana **92%** |
+| Vitórias diretas | média **57%** |
+| Pares exibindo "100% dos ciclos" | **43%** |
 
 Numa janela de 12 quadrantes, **100% de acerto é o resultado mais comum mesmo
-em mercado aleatório**: com 3 gales o teto satura em ~94%, e escolher a melhor
+em mercado aleatório**: com 2 gales o teto satura em ~88%, e escolher a melhor
 de 3 variantes correlacionadas é overfitting.
 
 O robô marca cada par como `dentro do acaso` justamente para você não operar
@@ -125,18 +124,23 @@ em cima de ruído. Detalhes, e o que fazer para ter um sinal mais confiável, em
 
 ## 🧮 A conta que importa
 
-Com base 1,00 e payout de 87%, a escada de recuperação é:
+Cada gale é **2,2× o anterior**. Com base 1,00 e payout de 87%:
 
-| Entrada | Stake | Acumulado |
-|---|---|---|
-| base | 1 | 1 |
-| gale 1 | 2 | 3 |
-| gale 2 | 5 | 8 |
-| **gale 3** | **11** | **19** |
+| Entrada | Teórico | Enviado | Acumulado |
+|---|---|---|---|
+| base | 1,00 | **1** | 1 |
+| gale 1 | 2,20 | **3** | 4 |
+| gale 2 | 4,84 | **5** | **9** |
 
-Um ciclo completo expõe **19× a aposta inicial**. Com acerto de 50,75%, a
-chance de **4 perdas seguidas** é **5,88%** — cerca de **1 ciclo em 17 perde a
+Um ciclo completo expõe **9× a aposta inicial**. Com acerto de 50,75%, a
+chance de **3 perdas seguidas** é **11,95%** — cerca de **1 ciclo em 8 perde a
 escada inteira**.
+
+> **Ordem importa.** O stake é arredondado **para cima**: transformar 2,20 em 2
+> seria justamente a multiplicação por 2 que foi descartada. O efeito colateral
+> é que com base 1,00 o gale 1 vira 3 (50% acima do teórico) e a margem do
+> ciclo cai para **+0,35**. Com base 2,00 a escada é 2 → 5 → 10 e a margem sobe
+> para **+1,70**. O robô mostra essa margem antes de começar.
 
 A expectativa por operação é **−5,10%**:
 
