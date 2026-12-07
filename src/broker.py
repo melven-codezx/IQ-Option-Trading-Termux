@@ -196,12 +196,24 @@ class Broker:
         return self.snap
 
     def server_time(self) -> float:
-        return float(self._com_reconexao(
-            lambda: self.api.get_server_timestamp()))
+        """Relógio da corretora.
+
+        Envolvido em deadline como as velas: com o socket morto a biblioteca
+        pode ficar esperando para sempre, e o laço do robô dormiria sem nunca
+        emitir o aviso de reconexão. Com prazo, a queda vira exceção tratável.
+        """
+        def _ler():
+            with _deadline(TIMEOUT_CHAMADA):
+                return self.api.get_server_timestamp()
+
+        return float(self._com_reconexao(_ler))
 
     def balance(self) -> float:
-        return float(self._com_reconexao(
-            lambda: self.api.get_balance() or 0.0))
+        def _ler():
+            with _deadline(TIMEOUT_CHAMADA):
+                return self.api.get_balance() or 0.0
+
+        return float(self._com_reconexao(_ler))
 
     # ─────────────────────────────────────────────────────────────
     #  Mercado

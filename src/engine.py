@@ -35,6 +35,7 @@ from src.mhi import (
     GALES_FIXO,
     MULTIPLICADOR_GALE,
     analisar,
+    margem_minima,
     entrada_da_variante,
     inicio_do_quadrante,
     posicao_no_quadrante,
@@ -78,6 +79,10 @@ class Engine:
         self._quadrante_tratado: int | None = None
         self._offset = 0.0          # servidor − local, atualizado a cada laço
         self._ultimo_desenho = 0.0
+        # payout que a corretora REALMENTE pagou (lucro / stake), medido nas
+        # vitórias. O catálogo anuncia um número; a ordem paga outro.
+        self.payout_observado: float | None = None
+        self._avisou_payout = False
 
     # ─────────────────────────────────────────────────────────────
     #  Relógio
@@ -225,7 +230,34 @@ class Engine:
                     self.log.error("encerrado após %d falhas seguidas", falhas_seguidas)
                     break
 
-        return self.risk.resumo()
+        resumo = self.risk.resumo()
+        resumo["payout_real"] = self.payout_atual()
+        return resumo
+
+    def payout_atual(self) -> float:
+        """Payout a usar nos cálculos: o medido, se já houver; senão o do catálogo.
+
+        O catálogo traz o payout anunciado no momento da leitura. A ordem é
+        paga pelo payout vigente no instante do envio, que costuma ser menor.
+        Assim que uma vitória acontece, lucro/stake dá o número de verdade e é
+        ele que passa a valer — inclusive na margem da escada.
+        """
+        return self.payout_observado if self.payout_observado else self.cfg.payout
+
+    def _medir_payout(self, valor: float, pl: float) -> None:
+        """Aprende o payout real a partir de uma vitória."""
+        if valor <= 0 or pl <= 0:
+            return
+        medido = pl / valor
+        self.payout_observado = medido
+        if abs(medido - self.cfg.payout) > 0.005 and not self._avisou_payout:
+            self._avisou_payout = True
+            ui.newline_status()
+            ui.warn(f"payout real {medido * 100:.0f}%  ≠  catálogo "
+                    f"{self.cfg.payout * 100:.0f}% — passando a usar o real "
+                    f"na margem da escada")
+            self.log.warning("payout medido %.4f != catalogo %.4f",
+                             medido, self.cfg.payout)
 
     # ─────────────────────────────────────────────────────────────
     #  Janela de entrada
@@ -306,6 +338,13 @@ class Engine:
         total_ciclo = 0.0
         ciclo_n = self.risk.e.ciclos + 1
         quadrante = self._texto_quadrante(agora)
+
+        # com o payout real, a escada ainda fecha?
+        margem = margem_minima(base, GALES_FIXO, self.payout_atual())
+        if margem <= 0:
+            ui.newline_status()
+            ui.error(f"com payout {self.payout_atual() * 100:.0f}% a escada NÃO fecha: "
+                     f"um gale vencedor ainda deixaria o ciclo em {margem:+.2f}")
         verde = sinal.direcao.lower() == "call"
         variante = f"{sinal.variante[:3]} {sinal.variante[3:]}"
 
@@ -353,7 +392,7 @@ class Engine:
                 cartao = ui.EntradaCartao(
                     titulo=f"CICLO {ciclo_n}", cor_titulo=ui.GOLD,
                     entrada=hora_entrada, expira=hora_expira, vela=vela_txt,
-                    ativo=self.cfg.asset, payout=self.cfg.payout,
+                    ativo=self.cfg.asset, payout=self.payout_atual(),
                     direcao=sinal.direcao,
                     analise_rotulo="ANÁLISE",
                     analise=f"minoria {'VERDE' if verde else 'VERMELHA'}  "
@@ -368,7 +407,7 @@ class Engine:
                 cartao = ui.EntradaCartao(
                     titulo=f"GALE {gale}   ·   CICLO {ciclo_n}", cor_titulo=cor_g,
                     entrada=hora_entrada, expira=hora_expira, vela=vela_txt,
-                    ativo=self.cfg.asset, payout=self.cfg.payout,
+                    ativo=self.cfg.asset, payout=self.payout_atual(),
                     direcao=sinal.direcao,
                     analise_rotulo="RECUPERAR",
                     analise=f"perdido {ui.moeda(perdido)}  ·  ×{MULTIPLICADOR_GALE}".replace(".", ","),
@@ -402,6 +441,9 @@ class Engine:
                 ui.espera_fechar(ui._borda("└", "┘"))
                 ui.error(f"resultado não obtido ({exc}) — encerrando o ciclo")
                 raise
+
+            if resultado == "win":
+                self._medir_payout(valor, pl)
 
             entradas.append((valor, pl))
             total_ciclo += pl

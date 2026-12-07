@@ -313,7 +313,8 @@ def modo_operacao() -> None:
         resumo = eng.run()
 
         resumo_final(resumo)
-        aviso_matematico(payout, resumo["taxa_ciclos"])
+        # usa o payout MEDIDO nas ordens, não o anunciado no catálogo
+        aviso_matematico(resumo.get("payout_real", payout), resumo["taxa_ciclos"])
 
         snap = broker.refresh()
         ui.header_account("trader", snap.balance, snap.currency,
