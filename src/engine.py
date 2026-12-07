@@ -442,9 +442,6 @@ class Engine:
                 ui.error(f"resultado não obtido ({exc}) — encerrando o ciclo")
                 raise
 
-            if resultado == "win":
-                self._medir_payout(valor, pl)
-
             entradas.append((valor, pl))
             total_ciclo += pl
 
@@ -474,6 +471,11 @@ class Engine:
                 for linha in fecho:
                     print(linha)
             ui.blank()
+
+            # medir DEPOIS de fechar o cartão: o aviso de payout diferente
+            # imprimiria no meio da caixa aberta e quebraria o desenho
+            if resultado == "win":
+                self._medir_payout(valor, pl)
 
             if resultado == "win":
                 break
